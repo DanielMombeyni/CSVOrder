@@ -1,0 +1,88 @@
+version: "3.8"
+
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: csvorder
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7
+
+  backend:
+    build: ./backend
+    command: gunicorn --bind 0.0.0.0:8000 csvorder.wsgi:application
+    volumes:
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+    environment:
+      - SECRET_KEY=9!$y(lm*p$!22!pwwv#x9tf8g_mm#t_c=hqo+@fga82@08v@-6
+      - DEBUG=True
+      - DATABASE_URL=postgres://user:password@db:5432/csvorder
+      - REDIS_URL=redis://redis:6379/0
+      - EMAIL_HOST=smtp.gmail.com
+      - EMAIL_PORT=587
+      - EMAIL_HOST_USER=your-email@gmail.com
+      - EMAIL_HOST_PASSWORD=your-email-password
+      - FRONT_IP=http://frontend
+
+  celery:
+    build: ./backend
+    command: celery -A csvorder worker --loglevel=info
+    volumes:
+      - ./backend:/app
+    depends_on:
+      - redis
+      - backend
+    environment:
+      - SECRET_KEY=9!$y(lm*p$!22!pwwv#x9tf8g_mm#t_c=hqo+@fga82@08v@-6
+      - DEBUG=True
+      - DATABASE_URL=postgres://user:password@db:5432/csvorder
+      - REDIS_URL=redis://redis:6379/0
+      - EMAIL_HOST=smtp.gmail.com
+      - EMAIL_PORT=587
+      - EMAIL_HOST_USER=your-email@gmail.com
+      - EMAIL_HOST_PASSWORD=your-email-password
+      - FRONT_IP=http://frontend
+
+  flower:
+    build: ./backend
+    command: celery -A csvorder flower --port=5555
+    ports:
+      - "5555:5555"
+    depends_on:
+      - redis
+      - celery
+    environment:
+      - SECRET_KEY=9!$y(lm*p$!22!pwwv#x9tf8g_mm#t_c=hqo+@fga82@08v@-6
+      - DEBUG=True
+      - DATABASE_URL=postgres://user:password@db:5432/csvorder
+      - REDIS_URL=redis://redis:6379/0
+      - EMAIL_HOST=smtp.gmail.com
+      - EMAIL_PORT=587
+      - EMAIL_HOST_USER=your-email@gmail.com
+      - EMAIL_HOST_PASSWORD=your-email-password
+      - FRONT_IP=http://frontend
+  frontend:
+    build: ./frontend
+    command: npm run dev -- --host 0.0.0.0
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "80:5173"
+    depends_on:
+      - backend
+    environment:
+      - VITE_API_URL=http://backend:8000
+
+volumes:
+  postgres_data:
